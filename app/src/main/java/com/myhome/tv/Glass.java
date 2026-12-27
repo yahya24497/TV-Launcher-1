@@ -62,11 +62,11 @@ class Glass extends Drawable {
     @Override public int getOpacity() { return PixelFormat.TRANSLUCENT; }
 
     static Bitmap wallpaper(Context c, int choice, int w, int h) {
-        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565);
+        Bitmap out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.DITHER_FLAG);
-        int id = choice < 6 ? c.getResources().getIdentifier(
-                "photo" + (choice + 1), "drawable", c.getPackageName()) : 0;
+        int id = c.getResources().getIdentifier(
+                "photo" + (choice + 1), "drawable", c.getPackageName());
         Bitmap photo = id == 0 ? null : BitmapFactory.decodeResource(c.getResources(), id);
         if (photo != null) {
             float s = Math.max(w / (float) photo.getWidth(), h / (float) photo.getHeight());
@@ -81,6 +81,9 @@ class Glass extends Drawable {
             paint.setShader(new LinearGradient(0, 0, 0, h, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
         }
+        // Darken the top a little so the clock stays readable
+        paint.setShader(new LinearGradient(0, 0, 0, h * 0.4f, 0x66000000, 0, Shader.TileMode.CLAMP));
+        canvas.drawRect(0, 0, w, h * 0.4f, paint);
         return out;
     }
 

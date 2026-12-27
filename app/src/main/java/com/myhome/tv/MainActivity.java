@@ -9,6 +9,9 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.Outline;
+import android.graphics.drawable.GradientDrawable;
+import android.view.ViewOutlineProvider;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Environment;
@@ -29,9 +32,6 @@ import java.util.*;
 
 public class MainActivity extends Activity {
     private static final String CABLE = "cable";
-    private static final String[] WALLS = {"Scene 1", "Scene 2", "Scene 3", "Scene 4",
-            "Scene 5", "Scene 6", "Dusk", "Night", "New scene every day"};
-
     private SharedPreferences prefs;
     private PackageManager pm;
     private Bitmap wall, soft;
@@ -112,10 +112,10 @@ public class MainActivity extends Activity {
     }
 
     private void show() {
-        int choice = prefs.getInt("wall", 8);
-        if (choice == 8) choice = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % 6;
+        int choice = prefs.getInt("wall", -1);
+        if (choice < 0) choice = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % Math.max(1, scenes());
         if (choice != loaded) {
-            wall = Glass.wallpaper(this, choice, 1280, 720);
+            wall = Glass.wallpaper(this, choice, 1920, 1080);
             soft = Glass.soften(wall);
             loaded = choice;
         }
@@ -179,12 +179,15 @@ public class MainActivity extends Activity {
             page.addView(scroll, new LinearLayout.LayoutParams(dp(260), dp(320)));
         } else {
             HorizontalScrollView scroll = new HorizontalScrollView(this);
-            scroll.setFillViewport(true);
             scroll.setClipChildren(false);
-            apps.setPadding(dp(10), dp(10), dp(10), dp(10));
+            scroll.setHorizontalScrollBarEnabled(false);
+            apps.setPadding(dp(14), dp(10), dp(14), dp(10));
             scroll.addView(apps);
+            scroll.setBackground(new Glass(scroll, soft, 26));
             redrawOnScroll(scroll);
-            page.addView(scroll, new LinearLayout.LayoutParams(-1, -2));
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+            p.gravity = Gravity.CENTER_HORIZONTAL;
+            page.addView(scroll, p);
         }
         if (first != null) first.requestFocus();
     }
@@ -193,7 +196,8 @@ public class MainActivity extends Activity {
         page.addView(text("All apps  (hold OK to add to Home)", 22));
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(dp(8), dp(8), dp(8), dp(8));
+        grid.setPadding(dp(16), dp(16), dp(16), dp(16));
+        grid.setClipChildren(false);
         LinearLayout line = null;
         View first = null;
         int i = 0;
@@ -257,11 +261,16 @@ public class MainActivity extends Activity {
         v.setBackground(g);
         v.setFocusable(true);
         v.setClickable(true);
+        GradientDrawable ring = new GradientDrawable();
+        ring.setCornerRadius(dp(radius));
+        ring.setStroke(dp(3), Color.WHITE);
         v.setOnFocusChangeListener((view, has) -> {
             g.focused = has;
             label.setTextColor(has ? 0xFF111111 : Color.WHITE);
             label.setShadowLayer(has ? 0 : 6, 0, 2, 0x99000000);
-            view.animate().scaleX(has ? 1.08f : 1f).scaleY(has ? 1.08f : 1f).setDuration(100);
+            view.setForeground(has ? ring : null);
+            view.setElevation(has ? dp(10) : 0);
+            view.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(100);
             view.invalidate();
         });
     }
@@ -281,23 +290,34 @@ public class MainActivity extends Activity {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
         box.setGravity(wide ? Gravity.CENTER_VERTICAL : Gravity.CENTER);
-        box.setPadding(dp(8), dp(8), dp(8), dp(8));
         ImageView icon = new ImageView(this);
-        Drawable art = wide ? null : banner(key);
-        icon.setImageDrawable(art != null ? art : icon(key));
-        if (art != null) box.addView(icon, dp(124), dp(70));
-        else box.addView(icon, dp(wide ? 36 : 52), dp(wide ? 36 : 52));
         TextView label = text(name(key), 12);
         label.setSingleLine();
         label.setGravity(Gravity.CENTER);
-        label.setPadding(dp(wide ? 14 : 0), dp(wide ? 0 : 6), 0, 0);
-        box.addView(label, -2, -2);
-        if (art != null) label.setVisibility(View.GONE);
+        Drawable art = wide ? null : banner(key);
+        if (art != null) {
+            icon.setImageDrawable(art);
+            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            box.addView(icon, -1, -1);
+        } else {
+            box.setPadding(dp(8), dp(6), dp(8), dp(6));
+            icon.setImageDrawable(icon(key));
+            box.addView(icon, dp(wide ? 36 : 42), dp(wide ? 36 : 42));
+            label.setPadding(dp(wide ? 14 : 0), dp(wide ? 0 : 4), 0, 0);
+            box.addView(label, -2, -2);
+        }
         LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(
-                dp(wide ? 230 : 140), dp(wide ? 54 : 96));
-        p.setMargins(dp(4), dp(5), dp(4), dp(5));
+                dp(wide ? 230 : 144), dp(wide ? 54 : 81));
+        p.setMargins(dp(6), dp(7), dp(6), dp(7));
         box.setLayoutParams(p);
-        glass(box, label, 22);
+        glass(box, label, 16);
+        box.setOutlineProvider(new ViewOutlineProvider() {
+            @Override
+            public void getOutline(View v, Outline o) {
+                o.setRoundRect(0, 0, v.getWidth(), v.getHeight(), dp(16));
+            }
+        });
+        box.setClipToOutline(true);
         box.setOnClickListener(v -> { last = key; open(key); });
         box.setOnLongClickListener(v -> { last = key; edit(key); return true; });
         return box;
@@ -497,13 +517,22 @@ public class MainActivity extends Activity {
                         () -> flip("h24", false), () -> flip("dim", true)));
     }
 
+    private int scenes() {
+        int n = 0;
+        while (getResources().getIdentifier("photo" + (n + 1), "drawable", getPackageName()) != 0) n++;
+        return n;
+    }
+
     private void wallpaperMenu() {
+        List<String> names = new ArrayList<>();
         List<Runnable> actions = new ArrayList<>();
-        for (int i = 0; i < WALLS.length; i++) {
-            final int n = i;
+        int count = scenes();
+        for (int i = 0; i <= count; i++) {
+            final int n = i < count ? i : -1;
+            names.add(n < 0 ? "New scene every day" : "Scene " + (i + 1));
             actions.add(() -> { prefs.edit().putInt("wall", n).apply(); show(); });
         }
-        menu("Wallpaper", Arrays.asList(WALLS), actions);
+        menu("Wallpaper", names, actions);
     }
 
     private void flip(String key, boolean fallback) {
