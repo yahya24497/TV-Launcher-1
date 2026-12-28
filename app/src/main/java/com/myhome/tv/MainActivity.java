@@ -42,7 +42,10 @@ public class MainActivity extends Activity {
     private View shade;
     private final Handler handler = new Handler();
     private final Runnable dim = () -> {
-        if (shade != null && prefs.getBoolean("dim", true)) shade.setVisibility(View.VISIBLE);
+        if (shade != null && prefs.getBoolean("dim", true)) {
+            shade.setVisibility(View.VISIBLE);
+            ((Ambient) shade).start();
+        }
     };
 
     @Override
@@ -50,6 +53,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         prefs = getSharedPreferences("home", MODE_PRIVATE);
         pm = getPackageManager();
+        saveCity(getIntent());
     }
 
     @Override
@@ -62,12 +66,14 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (shade != null) ((Ambient) shade).stop();
         handler.removeCallbacks(dim);
     }
 
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        saveCity(intent);
         allApps = false;
         show();
     }
@@ -102,7 +108,10 @@ public class MainActivity extends Activity {
     }
 
     private void wake() {
-        if (shade != null) shade.setVisibility(View.GONE);
+        if (shade != null) {
+            shade.setVisibility(View.GONE);
+            ((Ambient) shade).stop();
+        }
         handler.removeCallbacks(dim);
         handler.postDelayed(dim, 180000);
     }
@@ -114,10 +123,13 @@ public class MainActivity extends Activity {
     private void show() {
         int choice = prefs.getInt("wall", -1);
         if (choice < 0) choice = Calendar.getInstance().get(Calendar.DAY_OF_YEAR) % Math.max(1, scenes());
-        if (choice != loaded) {
+        Glass.dark = prefs.getBoolean("dark", true);
+        int look = choice * 2 + (Glass.dark ? 1 : 0);
+        if (look != loaded) {
             wall = Glass.wallpaper(this, choice, 1920, 1080);
             soft = Glass.soften(wall);
-            loaded = choice;
+            Glass.theme(soft);
+            loaded = look;
         }
         root = new FrameLayout(this);
         ImageView back = new ImageView(this);
@@ -135,11 +147,7 @@ public class MainActivity extends Activity {
         if (allApps) buildAll(page);
         else buildHome(page);
 
-        FrameLayout idle = new FrameLayout(this);
-        idle.setBackgroundColor(0xE6000000);
-        idle.addView(clock(prefs.getBoolean("h24", false) ? "HH:mm" : "h:mm", 96),
-                new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
-        shade = idle;
+        shade = new Ambient(this);
         shade.setVisibility(View.GONE);
         root.addView(shade, -1, -1);
         setContentView(root);
@@ -151,6 +159,9 @@ public class MainActivity extends Activity {
         clocks.setOrientation(LinearLayout.VERTICAL);
         clocks.addView(clock(prefs.getBoolean("h24", false) ? "HH:mm" : "h:mm", 58));
         clocks.addView(clock("EEEE, d MMMM", 18));
+        TextView sky = text("", 16);
+        clocks.addView(sky);
+        Weather.show(this, sky);
         StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
         clocks.addView(text(String.format("%.1f GB free", fs.getAvailableBytes() / 1e9), 13));
         top.addView(clocks, new LinearLayout.LayoutParams(0, -2, 1));
@@ -251,7 +262,7 @@ public class MainActivity extends Activity {
         c.setFormat12Hour(format);
         c.setFormat24Hour(format);
         c.setTextSize(size);
-        c.setTextColor(Color.WHITE);
+        c.setTextColor(Glass.light);
         c.setShadowLayer(8, 0, 2, 0x99000000);
         return c;
     }
@@ -263,13 +274,12 @@ public class MainActivity extends Activity {
         v.setClickable(true);
         GradientDrawable ring = new GradientDrawable();
         ring.setCornerRadius(dp(radius));
-        ring.setStroke(dp(3), Color.WHITE);
+        ring.setStroke(dp(3), Glass.accent);
+        label.setTextColor(Glass.dark ? Color.WHITE : 0xFF111111);
+        label.setShadowLayer(Glass.dark ? 6 : 0, 0, 2, 0x99000000);
         v.setOnFocusChangeListener((view, has) -> {
             g.focused = has;
-            label.setTextColor(has ? 0xFF111111 : Color.WHITE);
-            label.setShadowLayer(has ? 0 : 6, 0, 2, 0x99000000);
             view.setForeground(has ? ring : null);
-            view.setElevation(has ? dp(10) : 0);
             view.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(100);
             view.invalidate();
         });
@@ -294,15 +304,25 @@ public class MainActivity extends Activity {
         TextView label = text(name(key), 12);
         label.setSingleLine();
         label.setGravity(Gravity.CENTER);
-        Drawable art = wide ? null : banner(key);
+        boolean themed = prefs.getBoolean("themed", true);
+        Drawable art = wide || themed ? null : banner(key);
         if (art != null) {
             icon.setImageDrawable(art);
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             box.addView(icon, -1, -1);
         } else {
             box.setPadding(dp(8), dp(6), dp(8), dp(6));
-            icon.setImageDrawable(icon(key));
-            box.addView(icon, dp(wide ? 36 : 42), dp(wide ? 36 : 42));
+            Drawable glyph = themed ? Glyph.forApp(key) : null;
+            icon.setImageDrawable(glyph != null ? glyph : icon(key));
+            if (themed) {
+                if (glyph == null) icon.setColorFilter(Glass.iconFilter());
+                GradientDrawable badge = new GradientDrawable();
+                badge.setShape(GradientDrawable.OVAL);
+                badge.setColor((Glass.accent & 0x00FFFFFF) | 0x2E000000);
+                icon.setBackground(badge);
+                icon.setPadding(dp(8), dp(8), dp(8), dp(8));
+            }
+            box.addView(icon, dp(wide ? 40 : 48), dp(wide ? 40 : 48));
             label.setPadding(dp(wide ? 14 : 0), dp(wide ? 0 : 4), 0, 0);
             box.addView(label, -2, -2);
         }
@@ -439,7 +459,9 @@ public class MainActivity extends Activity {
     }
 
     private void menu(String title, List<String> names, List<Runnable> actions) {
-        new AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        new AlertDialog.Builder(this, Glass.dark
+                ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
                 .setTitle(title)
                 .setItems(names.toArray(new String[0]), (d, which) -> actions.get(which).run())
                 .show();
@@ -512,15 +534,40 @@ public class MainActivity extends Activity {
 
     private void customise() {
         menu("Customise",
-                Arrays.asList("Wallpaper", "Dock or List", "12 or 24 hour", "Idle dimming on or off"),
-                Arrays.asList(this::wallpaperMenu, () -> flip("list", false),
-                        () -> flip("h24", false), () -> flip("dim", true)));
+                Arrays.asList("Wallpaper", "Dark or light theme", "Themed or original icons",
+                        "Dock or List", "12 or 24 hour", "Idle screen on or off", "Weather city"),
+                Arrays.asList(this::wallpaperMenu, () -> flip("dark", true),
+                        () -> flip("themed", true), () -> flip("list", false),
+                        () -> flip("h24", false), () -> flip("dim", true), this::cityDialog));
     }
 
     private int scenes() {
         int n = 0;
         while (getResources().getIdentifier("photo" + (n + 1), "drawable", getPackageName()) != 0) n++;
         return n;
+    }
+
+    private void setCity(String city) {
+        prefs.edit().putString("city", city).remove("weather").remove("weatherAt").apply();
+    }
+
+    private void saveCity(Intent intent) {
+        String city = intent.getStringExtra("city");
+        if (city != null) setCity(city);
+    }
+
+    private void cityDialog() {
+        EditText box = new EditText(this);
+        box.setSingleLine();
+        box.setText(prefs.getString("city", ""));
+        new AlertDialog.Builder(this)
+                .setTitle("Weather city")
+                .setView(box)
+                .setPositiveButton("Save", (d, w) -> {
+                    setCity(box.getText().toString().trim());
+                    show();
+                })
+                .show();
     }
 
     private void wallpaperMenu() {

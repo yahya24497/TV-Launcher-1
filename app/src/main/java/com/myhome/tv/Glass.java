@@ -8,6 +8,8 @@ import android.view.View;
 /** Frosted glass: a blurred slice of the wallpaper, a tint, a sheen and a bright rim. */
 class Glass extends Drawable {
     boolean focused;
+    static int accent = 0xFFFFFFFF, light = 0xFFFFFFFF;
+    static boolean dark = true;
     private final View view;
     private final Bitmap soft;
     private final float radius, dp;
@@ -37,16 +39,17 @@ class Glass extends Drawable {
         fill(canvas, r, shader);
         paint.setShader(null);
         paint.setStyle(Paint.Style.FILL);
-        paint.setColor(focused ? 0xDDFFFFFF : 0x22FFFFFF);
+        paint.setColor(dark ? (focused ? 0x55FFFFFF : 0x18000000)
+                : (focused ? 0xAAFFFFFF : 0x55FFFFFF));
         canvas.drawRoundRect(r, radius, radius, paint);
         fill(canvas, r, new LinearGradient(0, r.top, 0, r.top + r.height() / 2,
-                0x55FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
+                0x22FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP));
         r.inset(dp * 0.75f, dp * 0.75f);
         paint.setColor(Color.WHITE);
         paint.setStyle(Paint.Style.STROKE);
         paint.setStrokeWidth(dp * 1.5f);
         paint.setShader(new LinearGradient(r.left, r.top, r.right, r.bottom,
-                new int[]{0xDDFFFFFF, 0x18FFFFFF, 0x88FFFFFF}, null, Shader.TileMode.CLAMP));
+                new int[]{0x99FFFFFF, 0x10FFFFFF, 0x55FFFFFF}, null, Shader.TileMode.CLAMP));
         canvas.drawRoundRect(r, radius, radius, paint);
     }
 
@@ -81,19 +84,51 @@ class Glass extends Drawable {
             paint.setShader(new LinearGradient(0, 0, 0, h, colors, null, Shader.TileMode.CLAMP));
             canvas.drawRect(0, 0, w, h, paint);
         }
+        if (dark) canvas.drawColor(0x33000000);
         // Darken the top a little so the clock stays readable
         paint.setShader(new LinearGradient(0, 0, 0, h * 0.4f, 0x66000000, 0, Shader.TileMode.CLAMP));
         canvas.drawRect(0, 0, w, h * 0.4f, paint);
         return out;
     }
 
+    // Picks the colours for icons, focus ring and clock from the wallpaper
+    static void theme(Bitmap b) {
+        float[] hsv = new float[3];
+        double x = 0, y = 0;
+        for (int i = 0; i < b.getWidth(); i += 4) {
+            for (int j = 0; j < b.getHeight(); j += 4) {
+                Color.colorToHSV(b.getPixel(i, j), hsv);
+                double weight = hsv[1] * hsv[2];
+                x += weight * Math.cos(Math.toRadians(hsv[0]));
+                y += weight * Math.sin(Math.toRadians(hsv[0]));
+            }
+        }
+        float hue = (float) ((Math.toDegrees(Math.atan2(y, x)) + 360) % 360);
+        accent = Color.HSVToColor(new float[]{hue, dark ? 0.35f : 0.75f, dark ? 1f : 0.45f});
+        light = Color.HSVToColor(new float[]{hue, 0.15f, 1f});
+    }
+
+    static ColorMatrixColorFilter iconFilter() {
+        float[] m = new float[20];
+        int[] c = {Color.red(accent), Color.green(accent), Color.blue(accent)};
+        for (int row = 0; row < 3; row++) {
+            float k = c[row] / 255f * 0.75f;
+            m[row * 5] = k * 0.213f;
+            m[row * 5 + 1] = k * 0.715f;
+            m[row * 5 + 2] = k * 0.072f;
+            m[row * 5 + 4] = c[row] * 0.35f;
+        }
+        m[18] = 1;
+        return new ColorMatrixColorFilter(m);
+    }
+
     static Bitmap soften(Bitmap source) {
-        int w = 160, h = 90;
+        int w = 320, h = 180;
         Bitmap small = Bitmap.createScaledBitmap(source, w, h, true)
                 .copy(Bitmap.Config.ARGB_8888, true);
         int[] px = new int[w * h];
         small.getPixels(px, 0, w, 0, 0, w, h);
-        for (int pass = 0; pass < 4; pass++) {
+        for (int pass = 0; pass < 2; pass++) {
             int step = pass % 2 == 0 ? 1 : w;
             int[] in = px.clone();
             for (int i = 0; i < in.length; i++) {
