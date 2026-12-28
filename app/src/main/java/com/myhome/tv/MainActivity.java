@@ -26,6 +26,8 @@ import android.provider.Settings;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.animation.DecelerateInterpolator;
+import android.view.animation.OvershootInterpolator;
 import android.view.ViewTreeObserver;
 import android.widget.*;
 import java.util.*;
@@ -40,6 +42,7 @@ public class MainActivity extends Activity {
     private String last = "";
     private FrameLayout root;
     private View shade;
+    private Lens lens;
     private final Handler handler = new Handler();
     private final Runnable dim = () -> {
         if (shade != null && prefs.getBoolean("dim", true)) {
@@ -132,6 +135,7 @@ public class MainActivity extends Activity {
             loaded = look;
         }
         root = new FrameLayout(this);
+        lens = new Lens(this);
         ImageView back = new ImageView(this);
         back.setScaleType(ImageView.ScaleType.CENTER_CROP);
         back.setImageBitmap(wall);
@@ -146,6 +150,11 @@ public class MainActivity extends Activity {
 
         if (allApps) buildAll(page);
         else buildHome(page);
+        page.setAlpha(0f);
+        page.setTranslationY(dp(14));
+        page.animate().alpha(1f).translationY(0).setDuration(260)
+                .setInterpolator(new DecelerateInterpolator());
+        root.addView(lens, -1, -1);
 
         shade = new Ambient(this);
         shade.setVisibility(View.GONE);
@@ -165,10 +174,10 @@ public class MainActivity extends Activity {
         StatFs fs = new StatFs(Environment.getDataDirectory().getPath());
         clocks.addView(text(String.format("%.1f GB free", fs.getAvailableBytes() / 1e9), 13));
         top.addView(clocks, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(pill("All apps", () -> { allApps = true; show(); }));
-        top.addView(pill("Inputs", this::inputsMenu));
-        top.addView(pill("Customise", this::customise));
-        top.addView(pill("Settings", () -> start(new Intent(Settings.ACTION_SETTINGS))));
+        top.addView(pill("grid", () -> { allApps = true; show(); }));
+        top.addView(pill("input", this::inputsMenu));
+        top.addView(pill("sliders", this::customise));
+        top.addView(pill("gear", () -> start(new Intent(Settings.ACTION_SETTINGS))));
         page.addView(top);
         page.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
 
@@ -272,28 +281,26 @@ public class MainActivity extends Activity {
         v.setBackground(g);
         v.setFocusable(true);
         v.setClickable(true);
-        GradientDrawable ring = new GradientDrawable();
-        ring.setCornerRadius(dp(radius));
-        ring.setStroke(dp(3), Glass.accent);
         label.setTextColor(Glass.dark ? Color.WHITE : 0xFF111111);
         label.setShadowLayer(Glass.dark ? 6 : 0, 0, 2, 0x99000000);
         v.setOnFocusChangeListener((view, has) -> {
             g.focused = has;
-            view.setForeground(has ? ring : null);
-            view.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(100);
+            if (has) lens.follow(view);
+            view.animate().scaleX(has ? 1.12f : 1f).scaleY(has ? 1.12f : 1f).setDuration(280).setInterpolator(new OvershootInterpolator(2.2f));
             view.invalidate();
         });
     }
 
-    private View pill(String name, Runnable action) {
-        TextView t = text(name, 15);
-        t.setPadding(dp(16), dp(9), dp(16), dp(9));
-        glass(t, t, 20);
-        t.setOnClickListener(v -> action.run());
-        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, -2);
+    private View pill(String kind, Runnable action) {
+        ImageView button = new ImageView(this);
+        button.setImageDrawable(Glyph.button(kind));
+        button.setPadding(dp(11), dp(11), dp(11), dp(11));
+        glass(button, new TextView(this), 23);
+        button.setOnClickListener(v -> action.run());
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(46), dp(46));
         p.setMargins(dp(6), 0, dp(6), 0);
-        t.setLayoutParams(p);
-        return t;
+        button.setLayoutParams(p);
+        return button;
     }
 
     private View tile(String key, boolean wide) {

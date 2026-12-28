@@ -8,8 +8,16 @@ class Glyph extends Drawable {
     private final String kind;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
+    private int color;
+
     private Glyph(String kind) {
         this.kind = kind;
+    }
+
+    static Glyph button(String kind) {
+        Glyph g = new Glyph(kind);
+        g.color = Glass.dark ? Color.WHITE : 0xFF111111;
+        return g;
     }
 
     static Glyph forApp(String key) {
@@ -29,7 +37,7 @@ class Glyph extends Drawable {
         c.save();
         c.translate(b.left, b.top);
         c.scale(b.width() / 24f, b.height() / 24f);
-        p.setColor(Glass.accent);
+        p.setColor(color != 0 ? color : Glass.accent);
         p.setStrokeWidth(1.8f);
         p.setStrokeCap(Paint.Cap.ROUND);
         p.setStyle(Paint.Style.FILL);
@@ -56,6 +64,32 @@ class Glyph extends Drawable {
             c.drawLine(19.2f, 15, 19.2f, 4, p);
             p.setStrokeWidth(3);
             c.drawLine(9.2f, 7, 19.2f, 5, p);
+        } else if (kind.equals("grid")) {
+            for (int x = 5; x <= 19; x += 7) {
+                for (int y = 5; y <= 19; y += 7) {
+                    c.drawRoundRect(new RectF(x - 2.5f, y - 2.5f, x + 2.5f, y + 2.5f), 1.5f, 1.5f, p);
+                }
+            }
+        } else if (kind.equals("sliders")) {
+            for (int i = 0; i < 3; i++) {
+                c.drawLine(4, 6 + i * 6, 20, 6 + i * 6, p);
+                c.drawCircle(i == 1 ? 8 : 15, 6 + i * 6, 2.6f, p);
+            }
+        } else if (kind.equals("gear")) {
+            p.setStrokeWidth(3.2f);
+            for (int i = 0; i < 8; i++) {
+                float x = (float) Math.cos(i * Math.PI / 4), y = (float) Math.sin(i * Math.PI / 4);
+                c.drawLine(12 + x * 6.5f, 12 + y * 6.5f, 12 + x * 9f, 12 + y * 9f, p);
+            }
+            p.setStyle(Paint.Style.STROKE);
+            c.drawCircle(12, 12, 5.5f, p);
+        } else if (kind.equals("input")) {
+            c.drawLine(11, 4, 20, 4, p);
+            c.drawLine(20, 4, 20, 20, p);
+            c.drawLine(20, 20, 11, 20, p);
+            c.drawLine(3, 12, 14, 12, p);
+            c.drawLine(10, 8, 14, 12, p);
+            c.drawLine(10, 16, 14, 12, p);
         } else {
             p.setStyle(Paint.Style.STROKE);
             if (kind.equals("tv")) {
